@@ -22,14 +22,17 @@ const fake = (down = false): Relay => {
 
 let clock = 1_000_000
 const device = (relays: Relay[], loads = { n: 0 }, start?: Saved, name = "Chrome on Mac") => {
-  const syncs = { n: 0 }
+  const syncs = { n: 0 }, waiting: (() => void)[] = []
   let saved = start
   let prefs: Prefs = { ...DEFAULTS }
   const service = syncService({
     store: { get: async () => saved, set: async (s) => void (saved = s), clear: async () => void (saved = undefined) },
     prefs: () => prefs,
     apply: (p) => void (prefs = p),
-    synced: () => void syncs.n++,
+    synced: () => {
+      syncs.n++
+      waiting.splice(0).forEach((done) => done())
+    },
     device: { name, kind: "web" },
     base: "https://sea.example/",
     now: () => (clock += 1000),
@@ -37,7 +40,9 @@ const device = (relays: Relay[], loads = { n: 0 }, start?: Saved, name = "Chrome
     delay: 5,
     load: () => (loads.n++, import("../src/shared/sync")),
   })
-  return { service, loads, syncs, store: () => saved, prefs: () => prefs, set: (p: Partial<Prefs>) => void (prefs = { ...prefs, ...p }) }
+  /** Resolves when the host next hears from the service, however long this machine takes. */
+  const next = () => new Promise<void>((done) => void waiting.push(done))
+  return { service, loads, syncs, next, store: () => saved, prefs: () => prefs, set: (p: Partial<Prefs>) => void (prefs = { ...prefs, ...p }) }
 }
 
 test("sync stays off and loads nothing until switched on", async () => {
@@ -74,7 +79,7 @@ test("two devices converge on a changed field, joined by link and by words", asy
   expect(await device(relays).service.join("not a code")).toBe(false)
   a.set({ every: 7 })
   a.service.changed()
-  await new Promise((r) => setTimeout(r, 30))
+  await a.next()
   await b.service.focus()
   await c.service.open()
   expect(b.prefs().every).toBe(7)
@@ -107,7 +112,7 @@ test("the host hears after every sync attempt, including a debounced change and 
   await a.service.on()
   const after = a.syncs.n
   a.service.changed()
-  await new Promise((r) => setTimeout(r, 30))
+  await a.next()
   expect(a.syncs.n).toBe(after + 1)
   const down = device([fake(true)])
   await down.service.on()
@@ -244,7 +249,31 @@ test("after a reload sync shows on at once, not after the first sync has finishe
   await a.service.on()
   const b = device([hung], { n: 0 }, a.store())
   void b.service.open()
-  await new Promise((r) => setTimeout(r, 20))
+  await b.next()
   expect(b.service.state().on).toBe(true)
   expect(b.syncs.n).toBeGreaterThan(0)
+})
+
+test("a setting changed while a sync is under way is kept, and so is what the sync brought", async () => {
+  const relay = fake()
+  const gate: { shut?: Promise<void> } = {}
+  const slow = { ...relay, query: async (f: Filter) => (await gate.shut, relay.query(f)) }
+  const a = device([relay])
+  await a.service.on()
+  const b = device([slow])
+  await b.service.join((await a.service.offer())!.link)
+  await b.service.focus()
+  a.set({ theme: "dark" })
+  await a.service.focus()
+  let release = () => {}
+  gate.shut = new Promise((done) => (release = done))
+  const under = b.service.focus()
+  await new Promise((r) => setTimeout(r, 5))
+  b.set({ every: 45 })
+  release()
+  await under
+  expect(b.prefs()).toMatchObject({ every: 45, theme: "dark" })
+  await b.service.focus()
+  await a.service.focus()
+  expect(a.prefs()).toMatchObject({ every: 45, theme: "dark" })
 })

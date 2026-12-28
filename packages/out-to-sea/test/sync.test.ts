@@ -167,3 +167,22 @@ test("a relay answering garbage frames still answers the query, one event at mos
     globalThis.WebSocket = real
   }
 })
+
+test("a relay that refuses the query or hangs up is not waited for", async () => {
+  const real = globalThis.WebSocket
+  for (const refuse of ["CLOSED", "hang up"]) {
+    globalThis.WebSocket = class {
+      onopen?: () => void
+      onclose?: () => void
+      onmessage?: (m: { data: string }) => void
+      constructor() { queueMicrotask(() => { this.onopen?.() }) }
+      send() { if (refuse === "CLOSED") this.onmessage?.({ data: "[\"CLOSED\",\"q\",\"auth-required: no\"]" }); else this.onclose?.() }
+      close() {}
+    } as unknown as typeof WebSocket
+    try {
+      expect(await wsRelay("wss://x", 1000).query({ kinds: [KIND] }).catch((e: Error) => e.message)).toBe(refuse === "CLOSED" ? "wss://x: auth-required: no" : "wss://x: hung up")
+    } finally {
+      globalThis.WebSocket = real
+    }
+  }
+})

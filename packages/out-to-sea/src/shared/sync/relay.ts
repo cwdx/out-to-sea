@@ -21,6 +21,7 @@ const exchange = <T>(url: string, timeout: number, frame: unknown[], onMessage: 
     const timer = setTimeout(() => end(new Error(`${url}: no answer`)), timeout)
     ws.onopen = () => ws.send(JSON.stringify(frame))
     ws.onerror = () => end(new Error(`${url}: unreachable`))
+    ws.onclose = () => end(new Error(`${url}: hung up`))
     ws.onmessage = ({ data }) => {
       try {
         onMessage(JSON.parse(String(data)), end)
@@ -35,9 +36,10 @@ export const wsRelay = (url: string, timeout = 8000): Relay => ({
     }),
   query: (filter) => {
     const found: NostrEvent[] = []
-    return exchange<NostrEvent[]>(url, timeout, ["REQ", "q", { ...filter, limit: 1 }], ([type, , event], end) => {
-      if (type === "EVENT") found.push(event as NostrEvent)
+    return exchange<NostrEvent[]>(url, timeout, ["REQ", "q", { ...filter, limit: 1 }], ([type, , body], end) => {
+      if (type === "EVENT") found.push(body as NostrEvent)
       else if (type === "EOSE") end(found.filter(verify))
+      else if (type === "CLOSED") end(new Error(`${url}: ${String(body)}`))
     })
   },
 })

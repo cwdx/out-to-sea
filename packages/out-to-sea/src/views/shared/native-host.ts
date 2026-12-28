@@ -95,7 +95,10 @@ const create = () => {
     }
     note(tag)
     if (Date.now() - at < 12 * 3_600_000) return
-    const { tag_name } = await (await fetch(RELEASES)).json()
+    const response = await fetch(RELEASES)
+    // a refusal (GitHub limits unsigned calls) says nothing about the version: ask again next time
+    if (!response.ok) return
+    const { tag_name } = await response.json()
     await Preferences.set({ key: UPDATE_KEY, value: JSON.stringify({ at: Date.now(), tag: tag_name }) })
     note(String(tag_name))
   }

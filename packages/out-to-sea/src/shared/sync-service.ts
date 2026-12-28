@@ -46,7 +46,7 @@ export const syncService = ({ store, prefs, apply, synced, device, base, now = D
 
   const pull = async () => {
     if (!saved) return
-    const { sync, track, apply: merge } = await lib()
+    const { sync, track, merge, apply: fill } = await lib()
     let reached = false
     const all = (await live()).map((r): Relay => ({ ...r, query: async (f) => {
       const events = await r.query(f)
@@ -59,12 +59,14 @@ export const syncService = ({ store, prefs, apply, synced, device, base, now = D
     const t = now()
     const mine = saved.doc.devices?.[id]
     const devices = mine && t - mine.at < REFRESH ? saved.doc.devices : { ...saved.doc.devices, [id]: { id, ...device, at: t } }
-    const doc = await sync(all, secret, { ...track(saved.doc, prefs(), t), devices }, t)
+    const sent = track(saved.doc, prefs(), t), got = await sync(all, secret, { ...sent, devices }, t)
     if (saved?.secret !== secret) return
+    // what was changed here meanwhile is newer than anything the relays had
+    const doc = merge(got, track(sent, prefs(), now()), t)
     saved = { secret, doc, id }
     await store.set(saved)
     const before = prefs()
-    const next = merge(before, doc)
+    const next = fill(before, doc)
     if (JSON.stringify(next) !== JSON.stringify(before)) apply(next)
     if (reached) at = now()
   }
