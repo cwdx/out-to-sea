@@ -15,13 +15,16 @@
     "skipLibCheck": true,
     "paths": {
       "electrobun": [
-        "./.hutch/devkit/api/sdks/main/index.ts"
+        "./.hutch/devkit/api/sdks/main/index.ts",
+        "./types/electrobun.d.ts"
       ],
       "electrobun/main": [
-        "./.hutch/devkit/api/sdks/main/index.ts"
+        "./.hutch/devkit/api/sdks/main/index.ts",
+        "./types/electrobun.d.ts"
       ],
       "electrobun/view": [
-        "./.hutch/devkit/api/browser/index.ts"
+        "./.hutch/devkit/api/browser/index.ts",
+        "./types/electrobun.d.ts"
       ]
     }
   },

@@ -14,9 +14,8 @@ test("switching sync on stores the secret apart from prefs and the status never 
   const host = webHost()
   host.send.save({ ...(await host.ask.prefs()), every: 45 })
   host.send.syncOn({ on: true })
-  await new Promise((r) => setTimeout(r, 100))
+  while (!(await host.ask.status()).sync.on || !data.get("outtosea:sync")) await new Promise((r) => setTimeout(r, 10))
   const status = await host.ask.status()
-  expect(status.sync.on).toBe(true)
   const { secret } = JSON.parse(data.get("outtosea:sync")!) as { secret: string }
   expect(JSON.stringify(status)).not.toContain(secret)
   expect(data.get("outtosea:prefs")).not.toContain(secret)

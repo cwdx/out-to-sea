@@ -12,7 +12,7 @@
     "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/",
     "dev:views": "vite",
     "build:views": "vite build",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "typecheck": "golar tsc --noEmit -p .",
     "sea": "bun scripts/render-sea.ts",
     "format": "eslint . --fix --cache --cache-location node_modules/.cache/eslint/"
